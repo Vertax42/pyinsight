@@ -111,6 +111,7 @@ def check_nodes(hidraw_detail: bool) -> bool:
     else:
         _line(OK, "hidraw nodes", " ".join(hid))
 
+    blocked_groups = set()
     for node in video + hid:
         readable = os.access(node, os.R_OK) and os.access(node, os.W_OK)
         group, mode = _owner_mode(node)
@@ -119,11 +120,41 @@ def check_nodes(hidraw_detail: bool) -> bool:
             if hidraw_detail:
                 _line(OK, "permission", detail)
         else:
-            _line(BAD, "permission", detail + "  -> add yourself to this group and re-login")
+            _line(BAD, "permission", detail)
+            blocked_groups.add(group)
             ok = False
-    if ok and not hidraw_detail:
+
+    if blocked_groups:
+        _print_permission_fix(blocked_groups)
+    elif not hidraw_detail:
         _line(OK, "permissions", f"all {len(video) + len(hid)} nodes readable and writable")
     return ok
+
+
+def _print_permission_fix(groups) -> None:
+    """Print a udev rule and usermod line that actually match this camera.
+
+    Worth spelling out rather than saying "fix your permissions": the rule has to
+    key on VID/PID, and it has to cover video4linux as well as hidraw. A rule
+    matching only hidraw leaves the SDK unable to open /dev/video*, and one
+    matching on ATTRS{product} matches nothing at all, because the product string
+    is shared across the whole Insight series rather than naming a model.
+    """
+    print()
+    print("  To grant access, install a udev rule keyed on this camera's VID:PID")
+    print(f"  and join the group(s) it assigns ({', '.join(sorted(groups))}):")
+    print()
+    print("    sudo tee /etc/udev/rules.d/99-insight.rules >/dev/null <<'EOF'")
+    print(f'    SUBSYSTEM=="hidraw",      ATTRS{{idVendor}}=="{VENDOR_ID}", '
+          f'ATTRS{{idProduct}}=="{PRODUCT_ID}", MODE="0660", GROUP="plugdev"')
+    print(f'    SUBSYSTEM=="video4linux", ATTRS{{idVendor}}=="{VENDOR_ID}", '
+          f'ATTRS{{idProduct}}=="{PRODUCT_ID}", MODE="0660", GROUP="video"')
+    print("    EOF")
+    print('    sudo usermod -aG plugdev,video "$USER"')
+    print("    sudo udevadm control --reload-rules && sudo udevadm trigger")
+    print()
+    print("  Then log out and back in - group membership only applies to new")
+    print("  sessions - replug the camera, and run this check again.")
 
 
 def check_device_http() -> bool:
