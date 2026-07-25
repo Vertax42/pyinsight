@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+snapshots/
+
+# native/build holds a local rebuild of libinsight9.so. The copy that ships is
+# src/insight_camera/lib/libinsight9.so, which IS tracked.
+native/build/

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyinsight"
+version = "0.1.0"
+description = "Python interface to LooperRobotics Insight series spatial AI cameras (RGB, stereo, depth, IMU, VIO)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.21"]
+
+[project.optional-dependencies]
+# Only needed for ColorFrame.decode(), rgbview, and the examples. Deliberately
+# optional: a consumer that forwards or records MJPEG never has to decode it.
+cv = ["opencv-python>=4.5"]
+
+[project.scripts]
+pyinsight-check-env = "pyinsight.checkenv:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+# Without this the wheel builds fine but ships no .so, and every import fails at
+# runtime with a library-not-found error.
+pyinsight = ["lib/*.so", "lib/*.so.*"]
