@@ -67,6 +67,22 @@ set_target_properties(insight9 PROPERTIES
     OUTPUT_NAME "insight9"
 )
 
+# ==================== ABI 基线校验 ====================
+# 这个 .so 是要提交进仓库、随 wheel 分发的，而 glibc 只向后兼容：在 24.04
+# (glibc 2.39) 上编出来的库放到 22.04 (2.35) 上会直接 dlopen 失败。基线定在
+# GLIBC_2.34，一份产物即可覆盖 22.04 / 24.04 及以后。
+# 踩线的通常不是什么冷门 API，而是 sscanf/strtol/atoi —— glibc >= 2.38 会把
+# 它们重定向到 __isoc23_* 别名，源码不动、换台机器编译就会超标。
+set(INSIGHT9_GLIBC_BASELINE "2.34" CACHE STRING
+    "libinsight9.so 允许引用的最高 glibc 符号版本")
+
+add_custom_command(TARGET insight9 POST_BUILD
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/check_abi_baseline.sh
+            $<TARGET_FILE:insight9> ${INSIGHT9_GLIBC_BASELINE}
+    COMMENT "Checking glibc ABI baseline (<= ${INSIGHT9_GLIBC_BASELINE})"
+    VERBATIM
+)
+
 # ==================== 示例程序 ====================
 add_executable(example example.cpp)
 

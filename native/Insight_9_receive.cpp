@@ -182,6 +182,35 @@ static int find_usb_path_from_video(const char *video_sysfs, char *usb_path, siz
     return -1;
 }
 
+// The obvious spellings of the next two parsers -- sscanf("%x") and atoi() --
+// are what glibc >= 2.38 redirects to __isoc23_sscanf / __isoc23_strtol (atoi
+// is an extern inline over strtol), symbols that do not exist on older libc.
+// A build made on Ubuntu 24.04 would then refuse to load on 22.04. Parsing
+// these few sysfs fields by hand keeps the whole library at GLIBC_2.34, which
+// every supported host satisfies. check_abi_baseline.sh enforces it at build
+// time -- reintroduce either call and the build fails.
+static int parse_hex_u32(const char *s, unsigned int *out) {
+    unsigned int v = 0;
+    int digits = 0;
+    while (*s == ' ' || *s == '\t') s++;
+    for (; isxdigit((unsigned char)*s); s++, digits++) {
+        int d = isdigit((unsigned char)*s) ? *s - '0'
+                                          : tolower((unsigned char)*s) - 'a' + 10;
+        v = (v << 4) | (unsigned int)d;
+    }
+    if (digits == 0) return -1;
+    *out = v;
+    return 0;
+}
+
+static int parse_dec_int(const char *s) {
+    int v = 0;
+    while (*s == ' ' || *s == '\t') s++;
+    for (; isdigit((unsigned char)*s); s++)
+        v = v * 10 + (*s - '0');
+    return v;
+}
+
 static int parse_usb_vid_pid(const char *usb_path, unsigned int *vid, unsigned int *pid) {
     char path[MAX_PATH];
     char buffer[64];
@@ -189,10 +218,10 @@ static int parse_usb_vid_pid(const char *usb_path, unsigned int *vid, unsigned i
     *pid = 0;
     snprintf(path, sizeof(path), "%s/idVendor", usb_path);
     if (read_sysfs_file(path, buffer, sizeof(buffer)) == 0)
-        sscanf(buffer, "%x", vid);
+        parse_hex_u32(buffer, vid);
     snprintf(path, sizeof(path), "%s/idProduct", usb_path);
     if (read_sysfs_file(path, buffer, sizeof(buffer)) == 0)
-        sscanf(buffer, "%x", pid);
+        parse_hex_u32(buffer, pid);
     return (*vid != 0 && *pid != 0) ? 0 : -1;
 }
 
@@ -304,7 +333,7 @@ static int get_device_number(const char *dev_path) {
     const char *p = strrchr(dev_path, '/');
     if (!p) p = dev_path;
     while (*p && !isdigit(*p)) p++;
-    return atoi(p);
+    return parse_dec_int(p);
 }
 
 static int compare_device_numbers(const void *a, const void *b) {
